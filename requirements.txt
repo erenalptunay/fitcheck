@@ -1,0 +1,23 @@
+# Exact versions used to produce the reported results (Python 3.10).
+#
+# Install PyTorch first, matching your hardware:
+#   NVIDIA GPU (CUDA 12.6):  pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu126
+#   CPU / Apple Silicon:     pip install torch==2.14.1 torchvision==0.29.1
+# then:
+#   pip install -r requirements.txt
+#   pip install -e .
+
+numpy==2.2.6
+pandas==2.3.3
+pyarrow==25.0.1
+pillow==12.3.0
+pyyaml==6.0.5
+torch==2.14.1
+torchvision==0.29.1
+open_clip_torch==4.3.0
+scikit-learn==1.7.2
+matplotlib==3.10.9
+tqdm==4.70.2
+
+# development
+ruff==0.17.7
