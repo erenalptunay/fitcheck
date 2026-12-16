@@ -58,7 +58,14 @@ def save(fig, name: str) -> None:
 PIPELINE_TEXT = {
     "train": "Training",
     "infer": "Explanation and replacement (inference, with the trained model)",
-    "legend": ["frozen", "trained", "output"],
+    # (label, x position) per legend entry; colours follow LEGEND_COLORS.
+    "legend": [
+        ("data", 27),
+        ("frozen", 38),
+        ("trained", 51),
+        ("uses trained model", 64),
+        ("output", 87),
+    ],
     "row1": [
         "Polyvore\nOutfits\nimage · text\ncategory",
         "Preprocessing\nfill missing text\nwhite background\n224×224",
@@ -79,7 +86,8 @@ PIPELINE_TEXT = {
     "eval_note": "Evaluation: AUC, FITB (compatibility)  ·  detection accuracy, leave-one-out"
     " vs attention  ·  Recall@k and mean rank (replacement)",
 }
-FROZEN, TRAINED, OUTPUT, DATA = "#e4e4e4", "#fde2c8", "#d9f0d3", "#dbe9f6"
+DATA, FROZEN, TRAINED, USES, OUTPUT = "#dbe9f6", "#e4e4e4", "#fde2c8", "#e9e1f5", "#d9f0d3"
+LEGEND_COLORS = (DATA, FROZEN, TRAINED, USES, OUTPUT)
 
 
 def pipeline() -> None:
@@ -114,17 +122,17 @@ def pipeline() -> None:
     ax.text(50, 23.2, t["train_note"], ha="center", fontsize=5.3, style="italic")
 
     # Legend for the colours, top right.
-    for k, (label, color) in enumerate(zip(t["legend"], (FROZEN, TRAINED, OUTPUT), strict=True)):
-        x = 55 + k * 16
+    for (label, x), color in zip(t["legend"], LEGEND_COLORS, strict=True):
         ax.add_patch(
             FancyBboxPatch((x, 45), 2.2, 1.8, boxstyle="square,pad=0", fc=color, ec="0.35")
         )
         ax.text(x + 3, 45.9, label, va="center", fontsize=6)
 
-    # Row 2: explanation and replacement.
+    # Row 2: explanation and replacement. Nothing here is trained: these steps only call the
+    # trained compatibility model, hence their own colour.
     w2, h2, y2 = 17, 10.5, 6
     xs2 = [i * (w2 + 3.75) for i in range(5)]
-    colors2 = [DATA, TRAINED, OUTPUT, TRAINED, OUTPUT]
+    colors2 = [DATA, USES, OUTPUT, USES, OUTPUT]
     ax.text(0, 19, t["infer"], fontsize=8, weight="bold")
     for x, text, color in zip(xs2, t["row2"], colors2, strict=True):
         box(x, y2, w2, h2, text, color)
