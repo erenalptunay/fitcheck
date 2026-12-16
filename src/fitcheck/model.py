@@ -50,17 +50,26 @@ def cosine_score(features: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
 
 
 class ItemEncoder(nn.Module):
-    """Project an item vector to the model width and add a learned category embedding."""
+    """Project an item vector to the model width and add a learned category embedding.
+
+    The CLIP vectors are unit length, so each coordinate is tiny (~0.04). They are standardised
+    first; otherwise the default-initialised category embedding (~1.0 per coordinate) drowns
+    the item content and the model only sees categories, which positives and negatives share.
+    """
 
     def __init__(self, in_dim: int, d_model: int, dropout: float):
         super().__init__()
+        self.input_norm = nn.LayerNorm(in_dim)
         self.project = nn.Linear(in_dim, d_model)
         self.category = nn.Embedding(len(CATEGORIES), d_model, padding_idx=0)
+        nn.init.normal_(self.category.weight, std=0.02)
+        with torch.no_grad():
+            self.category.weight[0].zero_()  # padding
         self.norm = nn.LayerNorm(d_model)
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, features: torch.Tensor, categories: torch.Tensor) -> torch.Tensor:
-        x = self.project(features.float()) + self.category(categories)
+        x = self.project(self.input_norm(features.float())) + self.category(categories)
         return self.dropout(self.norm(x))
 
 
