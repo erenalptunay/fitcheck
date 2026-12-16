@@ -140,9 +140,12 @@ def training_curves() -> None:
         history = json.loads((RUNS / f"{MAIN}_s{seed}" / "history.json").read_text())
         epochs = [h["epoch"] for h in history]
         loss_ax.plot(epochs, [h["train_loss"] for h in history], label=f"seed {seed}")
-        auc_ax.plot(epochs, [h["val_auc"] for h in history], label=f"seed {seed}")
+        (line,) = auc_ax.plot(epochs, [h["val_auc"] for h in history], label=f"seed {seed}")
         best = max(history, key=lambda h: h["val_auc"])
-        auc_ax.scatter(best["epoch"], best["val_auc"], s=12, zorder=3)
+        auc_ax.scatter(
+            best["epoch"], best["val_auc"], s=40, color=line.get_color(),
+            edgecolors="black", linewidths=0.9, zorder=3,
+        )  # fmt: skip
     loss_ax.set(xlabel="epoch", ylabel="training loss (BCE)", title="Training loss")
     auc_ax.set(xlabel="epoch", ylabel="validation AUC", title="Validation AUC (dot = kept)")
     for ax in (loss_ax, auc_ax):
