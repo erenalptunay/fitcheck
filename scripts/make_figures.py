@@ -4,6 +4,8 @@
 
 Writes PDF (for the paper) and PNG versions to outputs/figures/:
 
+    pipeline         method overview: training path, then leave-one-out explanation and
+                     replacement at inference time
     training_curves  train loss and validation AUC per epoch, main model, all seeds
     roc              test ROC curves of the cosine baseline, the MLP and the Transformer
     examples         corrupted test outfits: leave-one-out verdict and top replacements.
@@ -24,6 +26,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pyarrow.parquet as pq
 import torch
+from matplotlib.patches import FancyBboxPatch
 from PIL import Image
 from sklearn.metrics import roc_auc_score, roc_curve
 
@@ -50,6 +53,85 @@ def save(fig, name: str) -> None:
         fig.savefig(OUT / f"{name}.{ext}", bbox_inches="tight", dpi=300)
     plt.close(fig)
     print(f"wrote {OUT / name}.pdf/.png")
+
+
+PIPELINE_TEXT = {
+    "train": "Training",
+    "infer": "Explanation and replacement (inference, with the trained model)",
+    "legend": ["frozen", "trained", "output"],
+    "row1": [
+        "Polyvore\nOutfits\nimage · text\ncategory",
+        "Preprocessing\nfill missing text\nwhite background\n224×224",
+        "Frozen CLIP /\nFashionCLIP\nViT-B/32\n2×512, L2 norm",
+        "Item encoder\nLayerNorm\n+ Linear\n+ category emb.",
+        "Transformer\n2 layers\n8 heads\n+ outfit token",
+        "Compatibility\nscore\nσ(logit)\n∈ (0, 1)",
+    ],
+    "train_note": "Negatives: same-category swaps (all or some items), re-drawn every epoch"
+    "  ·  BCE loss, AdamW  ·  early stopping on validation AUC  ·  3 seeds",
+    "row2": [
+        "Outfit\n(n items)",
+        "Leave-one-out\nscore the outfit\nwithout each item",
+        "Odd item\nlargest score gain",
+        "Candidate ranking\nall same-category\ncatalogue items",
+        "Top-k\nreplacements",
+    ],
+    "eval_note": "Evaluation: AUC, FITB (compatibility)  ·  detection accuracy, leave-one-out"
+    " vs attention  ·  Recall@k and mean rank (replacement)",
+}
+FROZEN, TRAINED, OUTPUT, DATA = "#e4e4e4", "#fde2c8", "#d9f0d3", "#dbe9f6"
+
+
+def pipeline() -> None:
+    """Method overview drawn as boxes and arrows (no data needed)."""
+    t = PIPELINE_TEXT
+    fig, ax = plt.subplots(figsize=(COLUMN * 2, 3.6))
+    ax.set(xlim=(-1.5, 101.5), ylim=(0, 48))
+    ax.axis("off")
+
+    def box(x, y, w, h, text, color):
+        ax.add_patch(
+            FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.2,rounding_size=1.2",
+                           fc=color, ec="0.35", lw=0.8)
+        )  # fmt: skip
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=5.6)
+
+    def arrows(xs, y, w):
+        for left, right in zip(xs, xs[1:], strict=False):
+            ax.annotate(
+                "", xy=(right - 0.4, y), xytext=(left + w + 0.4, y),
+                arrowprops={"arrowstyle": "-|>", "lw": 0.8, "color": "0.25"},
+            )  # fmt: skip
+
+    # Row 1: training path.
+    w1, h1, y1 = 14.2, 15, 27
+    xs1 = [i * (w1 + 2.96) for i in range(6)]
+    colors1 = [DATA, DATA, FROZEN, TRAINED, TRAINED, OUTPUT]
+    ax.text(0, 45, t["train"], fontsize=8, weight="bold")
+    for x, text, color in zip(xs1, t["row1"], colors1, strict=True):
+        box(x, y1, w1, h1, text, color)
+    arrows(xs1, y1 + h1 / 2, w1)
+    ax.text(50, 23.2, t["train_note"], ha="center", fontsize=5.3, style="italic")
+
+    # Legend for the colours, top right.
+    for k, (label, color) in enumerate(zip(t["legend"], (FROZEN, TRAINED, OUTPUT), strict=True)):
+        x = 55 + k * 16
+        ax.add_patch(
+            FancyBboxPatch((x, 45), 2.2, 1.8, boxstyle="square,pad=0", fc=color, ec="0.35")
+        )
+        ax.text(x + 3, 45.9, label, va="center", fontsize=6)
+
+    # Row 2: explanation and replacement.
+    w2, h2, y2 = 17, 10.5, 6
+    xs2 = [i * (w2 + 3.75) for i in range(5)]
+    colors2 = [DATA, TRAINED, OUTPUT, TRAINED, OUTPUT]
+    ax.text(0, 19, t["infer"], fontsize=8, weight="bold")
+    for x, text, color in zip(xs2, t["row2"], colors2, strict=True):
+        box(x, y2, w2, h2, text, color)
+    arrows(xs2, y2 + h2 / 2, w2)
+    ax.text(50, 1.5, t["eval_note"], ha="center", fontsize=5.3, style="italic")
+
+    save(fig, "pipeline")
 
 
 def training_curves() -> None:
@@ -182,6 +264,7 @@ def examples(items, device, n_correct: int = 2, n_wrong: int = 1, top_k: int = 3
 def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     items = load_items(ROOT)
+    pipeline()
     training_curves()
     roc(items, device)
     examples(items, device)
