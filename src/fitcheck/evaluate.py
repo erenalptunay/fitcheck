@@ -66,7 +66,7 @@ def summarize(rows: list[dict], out_dir: Path) -> None:
     for row in rows:
         groups[(row["model"], row["encoder"], row["modality"])].append(row)
 
-    metrics = ("val_auc", "test_auc", "test_fitb")
+    metrics = ("val_auc", "val_auc_clean", "test_auc", "test_fitb")
     table = []
     for (model, encoder, modality), runs in sorted(groups.items()):
         entry = {"model": model, "encoder": encoder, "modality": modality, "seeds": len(runs)}
@@ -105,6 +105,22 @@ def main() -> None:
     compat = load_compatibility(args.root, args.version, "test", ref_index)
     fitb = load_fitb(args.root, args.version, "test", ref_index)
 
+    # The validation split shares items with train (about a quarter of them in "disjoint"), so
+    # validation AUC is also measured on the examples that contain no training item at all.
+    # Model selection is then checked against this clean subset.
+    train_items = {i for o in load_outfits(args.root, args.version, "train") for i in o.item_ids}
+    valid_ref = build_ref_index(load_outfits(args.root, args.version, "valid"))
+    valid_clean = [
+        e
+        for e in load_compatibility(args.root, args.version, "valid", valid_ref)
+        if not train_items.intersection(e.item_ids)
+    ]
+    positives = sum(e.label for e in valid_clean)
+    print(
+        f"clean validation subset: {len(valid_clean)} examples "
+        f"({positives} positive, {len(valid_clean) - positives} negative)"
+    )
+
     stores = {}
 
     def store_for(encoder: str, modality: str) -> FeatureStore:
@@ -126,6 +142,7 @@ def main() -> None:
                     "modality": modality,
                     "seed": None,
                     "val_auc": None,
+                    "val_auc_clean": None,
                     "test_auc": auc,
                     "test_fitb": fitb_acc,
                 }
@@ -142,6 +159,7 @@ def main() -> None:
             "modality": config["modality"],
             "seed": config["seed"],
             "val_auc": max(h["val_auc"] for h in history),
+            "val_auc_clean": compatibility_auc(model, store, valid_clean)[0],
             "test_auc": auc,
             "test_fitb": fitb_accuracy(model, store, fitb),
         }
