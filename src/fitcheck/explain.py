@@ -223,18 +223,31 @@ def main() -> None:
     for m in ("detect_loo", "detect_attn_min", "detect_attn_max"):
         rows[0][m] = random_guess
 
-    write_summary(rows, args.out_dir)
+    # Recall@k only means something next to the number of candidates it was chosen from.
+    pool_sizes = np.array([len(pool_rows[items[c.original].category]) for c in sample])
+    notes = [
+        f"Corrupted test outfits: {len(corrupted)}; replacement scored on {len(sample)} of them.",
+        f"Replacement candidates per outfit: mean {pool_sizes.mean():,.0f}, "
+        f"median {np.median(pool_sizes):,.0f}, min {pool_sizes.min():,}, "
+        f"max {pool_sizes.max():,}.",
+        "Candidates per category: "
+        + ", ".join(
+            f"{c} {len(r):,}" for c, r in sorted(pool_rows.items(), key=lambda p: -len(p[1]))
+        )
+        + ".",
+    ]
+    write_summary(rows, args.out_dir, notes)
 
 
-def write_summary(rows: list[dict], out_dir: Path) -> None:
-    """Average seeds per (model, encoder) and write a Markdown table."""
+def write_summary(rows: list[dict], out_dir: Path, notes: list[str]) -> None:
+    """Average seeds per (model, encoder) and write a Markdown table under the notes."""
     groups = defaultdict(list)
     for row in rows:
         groups[(row["model"], row["encoder"])].append(row)
     metrics = sorted({k for r in rows for k in r} - {"model", "encoder", "seed"})
 
     header = ["model", "encoder", "seeds", *metrics]
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    lines = [*notes, "", "| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for (model, encoder), runs in sorted(groups.items(), key=lambda g: g[0] != ("random", "-")):
         cells = [model, encoder, str(len(runs))]
         for m in metrics:
