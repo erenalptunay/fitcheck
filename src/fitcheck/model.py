@@ -55,11 +55,12 @@ class ItemEncoder(nn.Module):
     The CLIP vectors are unit length, so each coordinate is tiny (~0.04). They are standardised
     first; otherwise the default-initialised category embedding (~1.0 per coordinate) drowns
     the item content and the model only sees categories, which positives and negatives share.
+    ``input_norm=False`` skips the standardisation; it exists only for the ablation study.
     """
 
-    def __init__(self, in_dim: int, d_model: int, dropout: float):
+    def __init__(self, in_dim: int, d_model: int, dropout: float, input_norm: bool = True):
         super().__init__()
-        self.input_norm = nn.LayerNorm(in_dim)
+        self.input_norm = nn.LayerNorm(in_dim) if input_norm else nn.Identity()
         self.project = nn.Linear(in_dim, d_model)
         self.category = nn.Embedding(len(CATEGORIES), d_model, padding_idx=0)
         nn.init.normal_(self.category.weight, std=0.02)
@@ -76,9 +77,11 @@ class ItemEncoder(nn.Module):
 class MeanPoolMLP(nn.Module):
     """Baseline: average the encoded items, then classify. Items never see each other."""
 
-    def __init__(self, in_dim: int, d_model: int = 256, dropout: float = 0.1):
+    def __init__(
+        self, in_dim: int, d_model: int = 256, dropout: float = 0.1, input_norm: bool = True
+    ):
         super().__init__()
-        self.items = ItemEncoder(in_dim, d_model, dropout)
+        self.items = ItemEncoder(in_dim, d_model, dropout, input_norm)
         self.head = nn.Sequential(
             nn.Linear(d_model, d_model), nn.GELU(), nn.Dropout(dropout), nn.Linear(d_model, 1)
         )
@@ -129,9 +132,10 @@ class OutfitTransformer(nn.Module):
         n_layers: int = 2,
         d_ff: int = 512,
         dropout: float = 0.1,
+        input_norm: bool = True,
     ):
         super().__init__()
-        self.items = ItemEncoder(in_dim, d_model, dropout)
+        self.items = ItemEncoder(in_dim, d_model, dropout, input_norm)
         self.outfit_token = nn.Parameter(torch.randn(1, 1, d_model) * 0.02)
         self.layers = nn.ModuleList(
             EncoderLayer(d_model, n_heads, d_ff, dropout) for _ in range(n_layers)

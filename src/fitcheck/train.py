@@ -58,7 +58,8 @@ class NegativeSampler:
 
 
 def run_name(args) -> str:
-    return f"{args.model}_{args.encoder}_{args.modality}_s{args.seed}"
+    suffix = "_no-input-norm" if args.no_input_norm else ""
+    return f"{args.model}_{args.encoder}_{args.modality}{suffix}_s{args.seed}"
 
 
 def main() -> None:
@@ -80,6 +81,11 @@ def main() -> None:
     parser.add_argument("--max-epochs", type=int, default=50)
     parser.add_argument("--patience", type=int, default=5)
     parser.add_argument("--partial-negatives", type=float, default=0.5)
+    parser.add_argument(
+        "--no-input-norm",
+        action="store_true",
+        help="ablation: skip the LayerNorm that standardises item vectors before projection",
+    )
     # paths
     parser.add_argument("--root", type=Path, default=Path("data/polyvore_outfits"))
     parser.add_argument("--embeddings", type=Path, default=Path("embeddings"))
@@ -103,6 +109,8 @@ def main() -> None:
     sampler = NegativeSampler(train, items, random.Random(args.seed))
 
     model_kwargs = {"d_model": args.d_model, "dropout": args.dropout}
+    if args.no_input_norm:
+        model_kwargs["input_norm"] = False
     if args.model == "transformer":
         model_kwargs |= {"n_heads": args.n_heads, "n_layers": args.n_layers}
     model = build_model(args.model, store.dim, **model_kwargs).to(device)
