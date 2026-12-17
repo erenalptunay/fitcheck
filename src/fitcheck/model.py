@@ -19,6 +19,7 @@ No positional encoding is used anywhere: an outfit is an unordered set of items.
 from __future__ import annotations
 
 import torch
+from huggingface_hub import PyTorchModelHubMixin
 from torch import nn
 
 # Coarse categories in Polyvore Outfits; index 0 is reserved for padding.
@@ -117,11 +118,19 @@ class EncoderLayer(nn.Module):
         return x, weights  # weights: (B, N, N), averaged over heads
 
 
-class OutfitTransformer(nn.Module):
+class OutfitTransformer(
+    nn.Module,
+    PyTorchModelHubMixin,
+    library_name="fitcheck",
+    repo_url="https://github.com/erenalptunay/fitcheck",
+):
     """Self-attention over the items plus a learned outfit token whose output is the score.
 
     The outfit token plays the role of BERT's [CLS]: it attends to every item and summarises
     the whole outfit, so the score depends on how the items relate to each other.
+
+    PyTorchModelHubMixin adds save_pretrained / from_pretrained / push_to_hub: the weights are
+    stored as safetensors and the constructor arguments as config.json.
     """
 
     def __init__(
